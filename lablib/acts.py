@@ -18,7 +18,7 @@ import json
 import os
 from pathlib import Path
 
-ACTS_VERSION = 2
+ACTS_VERSION = 3  # 3: files of version 2 may hold a steered or ablated run
 
 
 def cache_dir() -> Path:
@@ -61,13 +61,17 @@ def get_acts(model, prompts, layers=None, position="last", batch_size: int = 8,
     [n_prompts, d_model]. For "all": list of [seq_len_i, d_model] tensors.
     Results are cached on disk under ~/.cache/lab/acts keyed by a hash of
     (model, its Hub commit, dtype, prompts, layers, position, max_length and
-    the torch and transformers versions)."""
+    the torch and transformers versions). While a forward hook is active (inside
+    steering or ablation) the cache is neither read nor written."""
     import torch
+
+    from .models import hooked, layer_index
 
     if isinstance(prompts, str):
         prompts = [prompts]
-    layers = list(range(model.n_layers)) if layers is None else [
-        l % model.n_layers for l in layers]
+    layers = list(range(model.n_layers)) if layers is None else list(
+        dict.fromkeys(layer_index(model, l) for l in layers))
+    cache = cache and not hooked(model)
     path = cache_dir() / f"{_key(model, prompts, layers, position, max_length)}.pt"
     if cache and path.exists():
         if verbose:

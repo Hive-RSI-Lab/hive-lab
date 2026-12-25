@@ -48,11 +48,11 @@ def steering(model, layer: int, vector, alpha: float = 1.0, positions=None):
     """Context manager: while active, block `layer` outputs h + alpha*vector."""
     import torch
 
-    from .models import block_hook
+    from .models import block_hook, layer_index
 
     vec = torch.as_tensor(vector, dtype=torch.float32).flatten()
     st = _Steer(vec, alpha, positions)
-    with block_hook(model, layer % model.n_layers, st):
+    with block_hook(model, layer_index(model, layer), st):
         yield st
 
 
@@ -103,8 +103,9 @@ def logit_diff_metric(model, pos: str, neg: str | None = None):
 def residual_norm(model, prompts, layer: int) -> float:
     """Mean L2 norm of the last-token residual at `layer` (for choosing alpha)."""
     from .acts import get_acts
+    from .models import layer_index
 
-    a = get_acts(model, prompts, [layer], "last")[layer % model.n_layers]
+    a = get_acts(model, prompts, [layer], "last")[layer_index(model, layer)]
     return float(a.norm(dim=1).mean())
 
 

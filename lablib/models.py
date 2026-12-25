@@ -283,6 +283,22 @@ def load(name: str = DEFAULT, device: str = "auto", dtype: str = "auto",
                  revision=revision, seed=random_seed)
 
 
+def layer_index(model, layer: int) -> int:
+    """`layer` as 0..n_layers-1; negative layers count from the end (-1 = last block)."""
+    if not -model.n_layers <= layer < model.n_layers:
+        raise ValueError(f"no layer {layer}: {model.name} has {model.n_layers} layers, "
+                         f"0 to {model.n_layers - 1} (or -1, the last, to -{model.n_layers})")
+    return layer % model.n_layers
+
+
+def hooked(model) -> bool:
+    """True while a forward hook (steering, ablation, your own) may change what the model computes.
+    transformers leaves hooks of its own in place, which only read."""
+    return any(getattr(h, "__module__", "").split(".")[0] != "transformers"
+               for mod in model.hf.modules()
+               for h in (*mod._forward_hooks.values(), *mod._forward_pre_hooks.values()))
+
+
 @contextmanager
 def block_hook(model: Model, layer: int, fn):
     """Register fn(hidden) -> hidden|None as a forward hook on block `layer`.

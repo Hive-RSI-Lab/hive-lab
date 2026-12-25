@@ -8,7 +8,7 @@ direction matters only if its effect sits far outside that null.
 import argparse
 
 import lablib
-from lablib import acts, data, probe, report, stats, steer
+from lablib import acts, data, models, probe, report, stats, steer
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--model", default=lablib.DEFAULT)
@@ -18,7 +18,7 @@ ap.add_argument("--seed", type=int, default=0)
 a = ap.parse_args()
 
 m = lablib.load(a.model)
-layer = a.layer % m.n_layers if a.layer is not None else m.n_layers // 2   # negative counts from the end
+layer = models.layer_index(m, a.layer) if a.layer is not None else m.n_layers // 2   # negative counts from the end
 ds = data.sentiment()
 A = acts.get_acts(m, ds["prompts"], [layer], position="last")[layer]
 dm = probe.diff_means(A, ds["labels"], ds["groups"], seed=a.seed)

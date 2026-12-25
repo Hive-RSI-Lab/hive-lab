@@ -66,8 +66,9 @@ def mean_projection(model, prompts, layer: int, direction) -> float:
     import torch
 
     from .acts import get_acts
+    from .models import layer_index
 
-    a = get_acts(model, prompts, [layer], "all")[layer % model.n_layers]
+    a = get_acts(model, prompts, [layer], "all")[layer_index(model, layer)]
     return float((torch.cat(a) @ _unit(direction)).mean())
 
 
@@ -76,9 +77,9 @@ def ablation(model, layers, direction, mode: str = "project", ref_prompts=None,
              positions=None):
     """Context manager: ablate `direction` at each layer in `layers`.
     mode "mean" needs ref_prompts (to compute mu per layer)."""
-    from .models import block_hook
+    from .models import block_hook, layer_index
 
-    layers = [layers] if isinstance(layers, int) else list(layers)
+    layers = [layer_index(model, l) for l in ([layers] if isinstance(layers, int) else layers)]
     u = _unit(direction)
     hooks = []
     with ExitStack() as stack:
@@ -93,7 +94,7 @@ def ablation(model, layers, direction, mode: str = "project", ref_prompts=None,
                 raise ValueError(f"unknown mode {mode!r}")
             h = _Ablate(u, mu, positions)
             hooks.append(h)
-            stack.enter_context(block_hook(model, l % model.n_layers, h))
+            stack.enter_context(block_hook(model, l, h))
         yield _Multi(hooks)
 
 
@@ -118,11 +119,12 @@ def ablate_residual(model, layer: int, positions, mode: str = "zero", ref_prompt
     import torch
 
     from .acts import get_acts
-    from .models import block_hook
+    from .models import block_hook, layer_index
 
+    layer = layer_index(model, layer)
     mean = None
     if mode == "mean":
-        a = get_acts(model, ref_prompts, [layer], "all")[layer % model.n_layers]
+        a = get_acts(model, ref_prompts, [layer], "all")[layer]
         mean = torch.cat(a).mean(0)
 
     class H:
@@ -136,7 +138,7 @@ def ablate_residual(model, layer: int, positions, mode: str = "zero", ref_prompt
             return h * (1 - m) + rep * m
 
     hk = H()
-    with block_hook(model, layer % model.n_layers, hk):
+    with block_hook(model, layer, hk):
         yield hk
 
 

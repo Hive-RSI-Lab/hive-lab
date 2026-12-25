@@ -101,12 +101,14 @@ def compare(model, prompt: str, layers=None, position: int = -1, k: int = 5,
     probability under each lens. Also returns the lens description."""
     import torch
 
+    from .models import layer_index
+
     if lens is None:
         lens, lens_desc = get_lens(model)
     if layers is None:
         step = max(1, model.n_layers // 8)
         layers = sorted(set(list(range(0, model.n_layers, step)) + [model.n_layers - 1]))
-    layers = [l % model.n_layers for l in layers]
+    layers = [layer_index(model, l) for l in layers]
     acts, ids = residuals(model, prompt, layers)
     tid = model.token_id(target) if target is not None else None
     rows = []

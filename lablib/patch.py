@@ -39,10 +39,10 @@ def patch_scan(model, clean: str, corrupt: str, metric, layers=None, positions=N
     import torch
 
     from .acts import get_acts
-    from .models import block_hook
+    from .models import block_hook, layer_index
 
     n = check_pair(model, clean, corrupt)
-    layers = list(range(model.n_layers)) if layers is None else [l % model.n_layers for l in layers]
+    layers = list(range(model.n_layers)) if layers is None else [layer_index(model, l) for l in layers]
     positions = list(range(n)) if positions is None else [p % n for p in positions]
     clean_acts = get_acts(model, [clean], layers, "all", cache=False)
     enc = model.encode([corrupt] * len(positions))
