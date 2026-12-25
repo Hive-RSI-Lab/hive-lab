@@ -93,7 +93,8 @@ Layer `L` is the OUTPUT of transformer block `L`, counting from 0. It is the
 residual stream after `L+1` blocks. This is the jlens convention. In Hugging
 Face terms it is `hidden_states[L+1]`. The exception is the last layer: HF
 applies the final norm there, and lablib does not. There is no index for the raw
-embeddings. Negative layers count from the end (`-1` = last block).
+embeddings. Negative layers count from the end (`-1` = last block). A layer the model
+does not have is an error.
 
 ## Recipes
 
@@ -118,23 +119,24 @@ fitted on 16 prompts and labelled `SMALL-SAMPLE FIT`.
 **Probe** (`examples/probe_sentiment.py`).
 ```python
 ds = data.sentiment()
-A = acts.get_acts(m, ds["prompts"], [6, 12, 18], position="last")
+L = m.n_layers // 2          # the middle: 12 in the default model, 6 in gpt2
+A = acts.get_acts(m, ds["prompts"], [L // 2, L, L + L // 2], position="last")
 stats.print_table(probe.sweep_layers(A, ds["labels"], ds["groups"], control_task=True), probe.SWEEP_COLS)
 ```
 
 **Steer** (`examples/steer_sentiment.py`).
 ```python
 neutral_prompts = ["The weather over the weekend was", "The hotel room was"]   # no sentiment word yet
-dm = probe.diff_means(A[12], ds["labels"], ds["groups"])
+dm = probe.diff_means(A[L], ds["labels"], ds["groups"])
 metric = steer.logit_diff_metric(m, " good", " bad")
-r = steer.compare_to_random(m, neutral_prompts, 12, dm["raw"], alpha=1.0, metric=metric, k=20)
+r = steer.compare_to_random(m, neutral_prompts, L, dm["raw"], alpha=1.0, metric=metric, k=20)
 stats.print_table([r], steer.COMPARE_COLS)
 ```
 Use `steer.steering(m, layer, vec, alpha)` as a context manager for anything else.
 
 **Ablate** (`examples/ablate_sentiment.py`).
 ```python
-r = ablate.compare_to_random(m, ds["prompts"], [12], dm["direction"], mode="mean",
+r = ablate.compare_to_random(m, ds["prompts"], [L], dm["direction"], mode="mean",
                              metric=metric, ref_prompts=ds["prompts"], k=20)
 ```
 `mode="project"` sets the component along the direction to zero. `mode="mean"`
@@ -221,7 +223,9 @@ matters, repeat it with other templates, layers, seeds and models.
 - **Device.** `auto` picks CUDA only if free GPU memory is more than the bf16 model plus 1.5 GB.
   Set `LAB_DEVICE=cpu` or `cuda` to force it. `lab info` shows the decision.
 - **Stale activations.** `get_acts` caches to `~/.cache/lab/acts` (`LAB_CACHE` moves it).
-  Pass `cache=False`, or delete the folder.
+  Pass `cache=False`, or delete the folder. While a forward hook is active (inside `steering`,
+  `ablation` or a hook of your own) the cache is neither read nor written. It cannot see weights
+  you changed in place: pass `cache=False` there.
 - **Token ids.** `m.token_id(" Paris")` takes the FIRST token, with its leading space. Check with `m.tokens(text)`.
 - **Qwen chat format.** `m.chat("question")` applies the chat template with thinking off.
 - **Patching length error.** Pick words that are one token each; check with `m.tokens()`.

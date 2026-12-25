@@ -226,6 +226,53 @@ def test_acts_cache_is_used_and_lives_in_lab_cache(m, tmp_path, monkeypatch):
 
 
 @quick
+def test_acts_cache_is_left_alone_while_a_hook_is_active(m, tmp_path, monkeypatch):
+    import torch
+
+    from lablib import acts, steer
+
+    monkeypatch.setenv("LAB_CACHE", str(tmp_path))
+    files = lambda: len(list((tmp_path / "acts").glob("*.pt")))
+    prompts = ["The weather today is", "I think the movie was"]
+    v = torch.ones(m.d_model)
+    clean = acts.get_acts(m, prompts, [8])[8]
+    with steer.steering(m, 6, v, 5.0):
+        steered = acts.get_acts(m, prompts, [8])[8]  # not the clean run's file
+        assert torch.equal(steered, acts.get_acts(m, prompts, [8], cache=False)[8])
+        acts.get_acts(m, ["not read before"], [8])
+    assert not torch.allclose(steered, clean, atol=1.0)
+    assert files() == 1  # and no steered run is saved as a clean one
+    # a hook of one's own counts too; the ones transformers leaves behind only read, so they don't
+    handle = m.layers[0].mlp.register_forward_hook(lambda mod, args, out: out * 0)
+    assert not torch.allclose(acts.get_acts(m, prompts, [8])[8], clean, atol=1.0)
+    handle.remove()
+    with torch.no_grad():
+        m.hf(**m.tok("Hello", return_tensors="pt"), output_hidden_states=True)
+    acts.get_acts(m, ["not read before"], [8])
+    assert files() == 2
+
+
+@quick
+def test_mean_ablation_of_two_layers_does_not_depend_on_the_cache(m, tmp_path, monkeypatch):
+    import torch
+
+    from lablib import ablate
+
+    monkeypatch.setenv("LAB_CACHE", str(tmp_path))
+    prompts = ["The weather today is", "I think the movie was"]
+    u = torch.randn(m.d_model, generator=torch.Generator().manual_seed(0))
+
+    def means():
+        with ablate.ablation(m, [6, 10], u, mode="mean", ref_prompts=prompts) as ctx:
+            return [h.mu for h in ctx.hooks]
+
+    first = means()
+    alone = ablate.mean_projection(m, prompts, 10, u)  # caches layer 10 of the clean run
+    assert means() == pytest.approx(first, abs=1e-4)
+    assert abs(first[1] - alone) > 0.01  # layer 10's mean is taken with layer 6 ablated
+
+
+@quick
 def test_redact_argv():
     from lablib import report
 
@@ -280,6 +327,35 @@ def test_acts_shapes_and_padding(m):
         hs = m.hf(**{k: enc[k] for k in ("input_ids", "attention_mask")},
                   output_hidden_states=True).hidden_states
     assert torch.allclose(hs[6][0, -1], a[5][0], atol=1e-4)
+
+
+@quick
+def test_a_layer_the_model_does_not_have_is_refused(m):
+    import torch
+
+    from lablib import ablate, acts, lens, models, patch, steer
+
+    p, v = ["Hello there"], torch.ones(m.d_model)
+    met = steer.logit_diff_metric(m, " good")
+
+    def enter(ctx):
+        with ctx:
+            pass
+
+    for l in (12, 24, -13):
+        for call in (lambda: acts.get_acts(m, p, [0, l], cache=False),
+                     lambda: steer.residual_norm(m, p, l),
+                     lambda: enter(steer.steering(m, l, v)),
+                     lambda: enter(ablate.ablation(m, [0, l], v)),
+                     lambda: enter(ablate.ablate_residual(m, l, [-1])),
+                     lambda: patch.patch_scan(m, p[0], p[0], met, layers=[l]),
+                     lambda: lens.compare(m, p[0], layers=[l], lens=object())):
+            with pytest.raises(ValueError, match=f"no layer {l}: .* has 12 layers"):
+                call()
+    enter(steer.steering(m, -12, v))
+    assert [models.layer_index(m, l) for l in (0, 11, -1, -12)] == [0, 11, 11, 0]
+    # one layer under two names is read once
+    assert acts.get_acts(m, p, [11, -1], cache=False)[11].shape == (1, m.d_model)
 
 
 @quick
