@@ -1,5 +1,7 @@
 # lab: small interpretability experiments, with baselines built in
 
+A module for [the Hive](https://github.com/ihsan-sa/hive), open-source software that runs a team of AI agents on your own computer.
+
 `lab` is a workbench for agents. It runs quick experiments on small open-weight
 language models: lenses, probes, steering, ablation and activation patching.
 Each method reports its control next to the result. Use it to test an idea in
