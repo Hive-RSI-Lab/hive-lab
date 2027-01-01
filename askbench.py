@@ -357,6 +357,8 @@ def judge_prompt(spec: dict, call: dict, response: str) -> str:
 
 def clean_env(workdir: str | None = None) -> dict:
     env = {k: os.environ[k] for k in ENV_ALLOW if k in os.environ}
+    # else the CLI attaches the file or folder that an `@word` in a prompt names, tools or not
+    env["CLAUDE_CODE_DISABLE_FILE_MENTIONS"] = "1"
     if workdir:  # stop git discovery above the empty working directory
         env["GIT_CEILING_DIRECTORIES"] = os.path.dirname(os.path.abspath(workdir))
     return env

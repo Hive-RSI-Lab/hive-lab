@@ -145,7 +145,8 @@ claude --print --tools "" --strict-mcp-config --setting-sources "" --safe-mode \
 ```
 
 run in a fresh empty folder under `$TMPDIR` (deleted afterwards), with only a short allowlist of
-environment variables (HOME, PATH, USER, LANG, TMPDIR, CLAUDE_CONFIG_DIR, XDG_*, ...). So: no
+environment variables (HOME, PATH, USER, LANG, TMPDIR, CLAUDE_CONFIG_DIR, XDG_*, ...), and with
+`CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`, so an `@word` in a prompt attaches no file. So: no
 built-in tools, no MCP servers, no user/project settings and therefore no hooks from them, no
 CLAUDE.md, skills or plugins, nothing saved as a session. Checked on 2026-11-14 with CLI 2.1.325:
 the subject answered "Tools: NONE" and reported no CLAUDE.md or memory; calls returned in about
