@@ -27,7 +27,7 @@ prompt = sys.stdin.read()
 args = sys.argv[1:]
 system = args[args.index("--system-prompt") + 1]
 entry = {"argv": args, "cwd": os.getcwd(), "cwd_listing": os.listdir("."),
-         "env_keys": sorted(os.environ), "prompt": prompt, "system": system}
+         "env_keys": sorted(os.environ), "no_files": os.environ.get("CLAUDE_CODE_DISABLE_FILE_MENTIONS"), "prompt": prompt, "system": system}
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "stub_log.jsonl"), "a") as f:
     f.write(json.dumps(entry) + "\n")
 if "FAIL_ME" in prompt:
@@ -272,6 +272,7 @@ def test_full_run_records_flags_env_and_resume(stub, tmp_path, capsys):
         assert a[a.index("--model") + 1] == "haiku"
         assert e["cwd_listing"] == []
         assert e["cwd"].startswith(str(tmp_path / "scratch"))
+        assert e["no_files"] == "1"  # an `@/path` in a prompt attaches no file
         assert "AGENT_NAME" not in e["env_keys"] and "CLAUDECODE" not in e["env_keys"]
     recs = [json.loads(l) for l in (rd / "calls.jsonl").read_text().splitlines()]
     assert len(recs) == 12
